@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>সবার জন্য অ্যাবাকাস</title>
+<style>
+ body{font-family:sans-serif;background:#fff8e1;margin:0;text-align:center}
+ .box{max-width:360px;margin:40px auto;background:#fff;padding:24px;border-radius:20px;box-shadow:0 4px 12px #0002}
+ input,button,select{width:100%;padding:14px;margin:8px 0;font-size:18px;border-radius:12px;border:1px solid #ccc;box-sizing:border-box}
+ button{background:#ff9800;color:#fff;border:none;cursor:pointer}
+ .hidden{display:none}
+ #top{background:#ff9800;color:#fff;padding:10px;display:flex;justify-content:space-between;align-items:center}
+ #top button{width:auto;padding:8px 14px;font-size:16px;background:#fff;color:#ff9800;margin:0}
+ .tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px;justify-content:center}
+ .tabs button{width:auto;padding:10px 16px;font-size:16px;background:#2196f3;margin:0}
+ .tabs button.on{background:#e91e63}
+ #abacus{display:flex;justify-content:center;gap:6px;margin:16px auto;direction:ltr}
+ .rod{width:44px;background:#8d6e63;border-radius:10px;padding:6px 0;position:relative}
+ .rod.hl{outline:4px solid #ffeb3b;outline-offset:2px}
+ .rod .stick{position:absolute;left:50%;top:0;bottom:0;width:6px;margin-left:-3px;background:#5d4037;z-index:0}
+ .bar{height:8px;background:#3e2723;margin:2px 0;position:relative;z-index:2}
+ .bead{width:38px;height:26px;border-radius:50%;margin:3px auto;cursor:pointer;position:relative;z-index:1;box-shadow:0 2px 4px #0006}
+ .hb{background:#e91e63}
+ .eb{background:#4caf50}
+ .heaven{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-start;height:60px}
+ .earth{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:flex-start;min-height:160px}
+ #val{font-size:40px;color:#e91e63;margin:8px}
+ #tip{font-size:20px;min-height:30px;color:#333;padding:0 12px}
+ .small{width:150px;display:inline-block}
+</style>
+</head>
+<body>
+
+<div id="loginBox" class="box">
+ <h2>🧮 সবার জন্য অ্যাবাকাস</h2>
+ <input id="name" placeholder="তোমার নাম (নতুন হলে)">
+ <select id="cls">
+  <option value="1">ক্লাস ১</option><option value="2">ক্লাস ২</option><option value="3">ক্লাস ৩</option>
+  <option value="4">ক্লাস ৪</option><option value="5">ক্লাস ৫</option><option value="6">ক্লাস ৬</option>
+  <option value="7">ক্লাস ৭</option><option value="8">ক্লাস ৮</option><option value="9">ক্লাস ৯</option>
+  <option value="T">ট্রেনিং (বড়দের জন্য)</option>
+ </select>
+ <input id="email" type="email" placeholder="ইমেইল">
+ <input id="pass" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
+ <button onclick="login()">লগইন</button>
+ <button onclick="signup()" style="background:#4caf50">নতুন একাউন্ট</button>
+ <p id="msg" style="color:red"></p>
+</div>
+
+<div id="main" class="hidden">
+ <div id="top"><b>🧮 সবার জন্য অ্যাবাকাস</b><span><button onclick="toggleSound()" id="sbtn">🔊 সাউন্ড চালু</button> <button onclick="logout()">বের হও</button></span></div>
+ <div id="classes"></div>
+ <div id="lesson"></div>
+</div>
+<div id="admin" class="hidden"></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {getFirestore,doc,setDoc,getDoc,updateDoc,collection,getDocs,deleteDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDL-wa7CQKcB9V8LmtphjYByVCJKkhenRw",
+  authDomain: "abacus-35d57.firebaseapp.com",
+  projectId: "abacus-35d57",
+  storageBucket: "abacus-35d57.firebasestorage.app",
+  messagingSenderId: "49124737034",
+  appId: "1:49124737034:web:a203254c302b7b7cf1dff3",
+  measurementId: "G-NFGT4N5JKV"
+};
+// এখানে আপনার নিজের ইমেইল দিন, এটাই অ্যাডমিন হবে
+const ADMIN_EMAIL = "smshaber0@gmail.com";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+window.fb = {auth,db,doc,setDoc,getDoc,updateDoc,collection,getDocs,deleteDoc,serverTimestamp,signOut,ADMIN_EMAIL};
+
+window.signup = async () => {
+ const email = document.getElementById('email').value.trim();
+ const pass = document.getElementById('pass').value;
+ const name = document.getElementById('name').value.trim() || 'বন্ধু';
+ const cls = document.getElementById('cls').value;
+ try {
+  const u = await createUserWithEmailAndPassword(auth,email,pass);
+  await setDoc(doc(db,'users',u.user.uid),{name,email,cls,joined:serverTimestamp(),lastSeen:serverTimestamp(),score:0,visits:1});
+  enter(u.user);
+ } catch(e){ document.getElementById('msg').textContent = 'সমস্যা: ' + e.message; }
+};
+
+window.login = async () => {
+ const email = document.getElementById('email').value.trim();
+ const pass = document.getElementById('pass').value;
+ try {
+  const u = await signInWithEmailAndPassword(auth,email,pass);
+  const ref = doc(db,'users',u.user.uid);
+  const s = await getDoc(ref);
+  if(s.exists()) await updateDoc(ref,{lastSeen:serverTimestamp(),visits:(s.data().visits||0)+1});
+  enter(u.user);
+ } catch(e){ document.getElementById('msg').textContent = 'ইমেইল বা পাসওয়ার্ড ভুল'; }
+};
+
+async function enter(user){
+ document.getElementById('loginBox').classList.add('hidden');
+ if(user.email === ADMIN_EMAIL){ window.showAdmin(); }
+ else {
+  const s = await getDoc(doc(db,'users',user.uid));
+  document.getElementById('main').classList.remove('hidden');
+  window.showClass(s.exists() ? s.data().cls : '1');
+ }
+}
+
+window.logout = async () => { await signOut(auth); location.reload(); };
+</script>
+
+<script>
+function bn(x){ return String(x).replace(/\d/g,function(d){ return '০১২৩৪৫৬৭৮৯'[d]; }); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+let soundOn = true;
+window.toggleSound = () => {
+ soundOn = !soundOn;
+ document.getElementById('sbtn').textContent = soundOn ? '🔊 সাউন্ড চালু' : '🔇 সাউন্ড বন্ধ';
+ if(!soundOn && window.speechSynthesis) speechSynthesis.cancel();
+};
+window.say = (t) => {
+ const tip = document.getElementById('tip');
+ if(tip) tip.textContent = t;
+ if(!soundOn || !window.speechSynthesis) return;
+ speechSynthesis.cancel();
+ const u = new SpeechSynthesisUtterance(t);
+ u.lang = 'bn-BD';
+ u.rate = 0.9;
+ speechSynthesis.speak(u);
+};
+
+// অ্যাবাকাস: সাতটা রড, প্রতিটার মান ০ থেকে ৯
+const RODS = 7;
+let state = new Array(RODS).fill(0);
+let redrawTarget = 'ab';
+let hlSet = [];
+
+function value(){ return Number(state.join('')); }
+
+window.drawAbacus = (target) => {
+ let h = '<div id="val">'+bn(value())+'</div><div id="abacus">';
+ for(let r=0;r<RODS;r++){
+  const d = state[r];
+  const heavenDown = d >= 5;
+  const earthUp = d % 5;
+  h += '<div class="rod'+(hlSet.indexOf(RODS-1-r)>=0?' hl':'')+'"><div class="stick"></div>';
+  h += '<div class="heaven">' + (heavenDown ? '' : '<div class="bead hb" onclick="tapHeaven('+r+')"></div>') + '</div>';
+  h += '<div class="bar"></div>';
+  h += '<div class="earth">';
+  if(heavenDown) h += '<div class="bead hb" onclick="tapHeaven('+r+')"></div>';
+  for(let e=0;e<4;e++){
+   const up = e < earthUp;
+   h += '<div class="bead eb" onclick="tapEarth('+r+','+e+')" style="'+(up?'':'opacity:.45;margin-top:'+(e===earthUp?'18px':'3px'))+'"></div>';
+  }
+  h += '</div></div>';
+ }
+ h += '</div><div id="tip"></div>';
+ document.getElementById(target).innerHTML = h;
+};
+window.tapHeaven = (r) => {
+ if(state[r] < 5){ state[r] += 5; say('আকাশের বিড নামালাম, এর মান পাঁচ'); }
+ else { state[r] -= 5; say('আকাশের বিড ওপরে তুললাম, পাঁচ কমে গেল'); }
+ drawAbacus(redrawTarget);
+};
+window.tapEarth = (r,e) => {
+ const base = state[r] >= 5 ? 5 : 0;
+ const cur2 = state[r] - base;
+ state[r] = base + (e < cur2 ? e : e + 1);
+ say('মাটির বিড, এর মান এক');
+ drawAbacus(redrawTarget);
+};
+window.setNumber = (n) => {
+ state = String(n).padStart(RODS,'0').split('').map(Number);
+ drawAbacus(redrawTarget);
+};
+window.resetAbacus = () => { state = new Array(RODS).fill(0); drawAbacus(redrawTarget); };
+
+// পাঠ: S(সংখ্যা, কথা, সমীকরণ, রডের নম্বর ডান দিক থেকে)
+function S(n,t,eq,hl){ return {n:n,t:t,eq:eq||'',hl:hl||[]}; }
+
+const LESSONS = {
+ '1': {title:'ক্লাস ১: অ্যাবাকাস ও বিড চিনি', hint:'যোগে মাটির বিড বারের কাছে তোলো, বিয়োগে বার থেকে নামিয়ে দাও।', steps:[
+  S(0,'এটা অ্যাবাকাস। এখানে সাতটা লম্বা রড আছে। ডান দিকের রডটা এককের ঘর।','',[0]),
+  S(0,'মাঝখানের আড়াআড়ি দাগটার নাম বার। বারের ওপরে একটা বিড আর নিচে চারটা বিড আছে।','',[0]),
+  S(5,'ওপরের বিডটা আকাশের বিড। এটা বারের কাছে নামালে এর মান ৫।','৫',[0]),
+  S(1,'নিচের বিডগুলো মাটির বিড। একটা মাটির বিড বারের কাছে তুললে মান ১।','১',[0]),
+  S(2,'দুটো মাটির বিড তুললে ২।','২',[0]),
+  S(3,'তিনটা মাটির বিড তুললে ৩।','৩',[0]),
+  S(4,'চারটা মাটির বিড তুললে ৪। মাটির বিড আর নেই। এবার ৫ লাগলে আকাশের বিড লাগবে।','৪',[0]),
+  S(6,'৬ হলো আকাশের বিড ৫ আর একটা মাটির বিড ১।','৬ = ৫ + ১',[0]),
+  S(7,'৭ হলো ৫ আর ২।','৭ = ৫ + ২',[0]),
+  S(8,'৮ হলো ৫ আর ৩।','৮ = ৫ + ৩',[0]),
+  S(9,'৯ হলো ৫ আর ৪। এক রডে সবচেয়ে বড় সংখ্যা ৯।','৯ = ৫ + ৪',[0]),
+  S(0,'শূন্য মানে সব বিড বার থেকে দূরে থাকে।','০',[0]),
+  S(2,'এবার যোগ। প্রথমে ২ বসালাম।','২ + ১',[0]),
+  S(3,'১ যোগ করতে আরও একটা মাটির বিড বারের কাছে তুললাম। উত্তর ৩।','২ + ১ = ৩',[0]),
+  S(5,'৫ বসালাম। আকাশের বিড নামানো আছে।','৫ + ৩',[0]),
+  S(8,'৩ যোগ করতে তিনটা মাটির বিড তুললাম। উত্তর ৮।','৫ + ৩ = ৮',[0]),
+  S(8,'এবার বিয়োগ। ৮ বসানো আছে।','৮ − ৩',[0]),
+  S(5,'৩ বিয়োগ করতে তিনটা মাটির বিড নামিয়ে দিলাম। উত্তর ৫।','৮ − ৩ = ৫',[0]),
+  S(0,'মনে রাখো: যোগে বিড বারের কাছে আসে, বিয়োগে বার থেকে দূরে যায়।','',[0])
+ ], practice:[[2,1,'+'],[1,3,'+'],[5,3,'+'],[6,2,'+'],[4,2,'-'],[8,3,'-'],[9,4,'-']]},
+
+ '2': {title:'ক্লাস ২: দুই অঙ্কের যোগ বিয়োগ', hint:'আগে দশকের রডে, পরে এককের রডে যোগ বা বিয়োগ করো।', steps:[
+  S(0,'এবার দুই অঙ্কের সংখ্যা। ডান দিক থেকে প্রথম রড একক, দ্বিতীয় রড দশক।','',[0,1]),
+  S(34,'৩৪: দশকের রডে ৩ আর এককের রডে ৪।','৩৪',[1,0]),
+  S(52,'৫২: দশকে ৫ মানে আকাশের বিড, এককে ২।','৫২',[1,0]),
+  S(70,'৭০: দশকে ৭, এককে শূন্য।','৭০',[1,0]),
+  S(216,'তিন অঙ্কের সংখ্যায় তৃতীয় রড শতক। ২১৬ হলো শতকে ২, দশকে ১, এককে ৬।','২১৬',[2,1,0]),
+  S(11,'এবার যোগ। ১১ + ২৩। আগে ১১ বসালাম।','১১ + ২৩',[1,0]),
+  S(31,'আগে দশকে যোগ। দশকের রডে ২ যোগ করলাম, এখন ৩১।','১১ + ২০ = ৩১',[1]),
+  S(34,'এবার এককের রডে ৩ যোগ করলাম। উত্তর ৩৪।','৩১ + ৩ = ৩৪',[0]),
+  S(98,'এবার বিয়োগ। ৯৮ − ৪৩। ৯৮ বসালাম।','৯৮ − ৪৩',[1,0]),
+  S(58,'আগে দশকের রড থেকে ৪ বিয়োগ। এখন ৫৮।','৯৮ − ৪০ = ৫৮',[1]),
+  S(55,'এবার এককের রড থেকে ৩ বিয়োগ। উত্তর ৫৫।','৫৮ − ৩ = ৫৫',[0]),
+  S(0,'নিয়ম: যোগ বিয়োগ সবসময় বাঁ দিক থেকে শুরু করো। আগে দশক, পরে একক।','',[1,0])
+ ], practice:[[11,23,'+'],[12,31,'+'],[25,12,'+'],[13,21,'+'],[32,11,'+'],[48,23,'-'],[98,43,'-'],[87,31,'-'],[49,25,'-']]},
+
+ '3': {title:'ক্লাস ৩: ছোট বন্ধু', hint:'যোগ: +১=+৫−৪, +২=+৫−৩, +৩=+৫−২, +৪=+৫−১। বিয়োগ: −১=−৫+৪, −২=−৫+৩, −৩=−৫+২, −৪=−৫+১।', steps:[
+  S(3,'কখনো সরাসরি বিড যোগ করা যায় না। যেমন ৩ এর সাথে ২ যোগ। ৩ আছে, কিন্তু আর দুটো মাটির বিড নেই।','৩ + ২',[0]),
+  S(0,'তখন ছোট বন্ধু কাজে লাগে। ছোট বন্ধুর জুটি ৫ এর মধ্যে: ১ আর ৪, ২ আর ৩।','১↔৪    ২↔৩',[0]),
+  S(3,'৩ + ২ কীভাবে করবো? নিয়ম: +২ = +৫ −৩।','+২ = +৫ −৩',[0]),
+  S(8,'প্রথমে আকাশের বিড নামালাম। এটা +৫। এখন ৮।','৩ + ৫ = ৮',[0]),
+  S(5,'এবার ৩টা মাটির বিড নামালাম। এটা −৩। উত্তর ৫।','৮ − ৩ = ৫',[0]),
+  S(4,'আরেকটা: ৪ + ৩। নিয়ম +৩ = +৫ −২।','৪ + ৩',[0]),
+  S(9,'আকাশের বিড নামালাম, +৫। এখন ৯।','৪ + ৫ = ৯',[0]),
+  S(7,'২টা মাটির বিড নামালাম, −২। উত্তর ৭।','৯ − ২ = ৭',[0]),
+  S(0,'যোগের নিয়ম: +১ = +৫ −৪, +২ = +৫ −৩, +৩ = +৫ −২, +৪ = +৫ −১।','',[0]),
+  S(6,'এবার বিয়োগ। ৬ − ৪। ৬ হলো ৫ আর ১, চারটা মাটির বিড নেই। নিয়ম: −৪ = −৫ +১।','৬ − ৪',[0]),
+  S(1,'আকাশের বিড তুলে দিলাম, −৫। এখন ১।','৬ − ৫ = ১',[0]),
+  S(2,'একটা মাটির বিড তুললাম, +১। উত্তর ২।','১ + ১ = ২',[0]),
+  S(0,'বিয়োগের নিয়ম: −১ = −৫ +৪, −২ = −৫ +৩, −৩ = −৫ +২, −৪ = −৫ +১।','',[0])
+ ], practice:[[3,2,'+'],[4,3,'+'],[4,1,'+'],[3,4,'+'],[7,3,'-'],[6,4,'-'],[5,1,'-'],[7,4,'-']]},
+
+ '4': {title:'ক্লাস ৪: বড় বন্ধু', hint:'যোগ: +৯=+১০−১, +৮=+১০−২, +৭=+১০−৩, +৬=+১০−৪, +৫=+১০−৫। বিয়োগ: −৯=−১০+১, −৮=−১০+২, −৭=−১০+৩, −৬=−১০+৪।', steps:[
+  S(8,'যখন এক রডে ৯ এর বেশি হয়ে যায়, তখন বড় বন্ধু লাগে। যেমন ৮ + ৬।','৮ + ৬',[0]),
+  S(0,'বড় বন্ধুর জুটি ১০ এর মধ্যে: ১↔৯, ২↔৮, ৩↔৭, ৪↔৬, ৫↔৫।','',[1,0]),
+  S(8,'৮ + ৬ এর নিয়ম: +৬ = +১০ −৪।','+৬ = +১০ −৪',[1,0]),
+  S(18,'বাঁ পাশের দশকের রডে ১ যোগ করলাম। এটা +১০। এখন ১৮।','৮ + ১০ = ১৮',[1]),
+  S(14,'এবার এককের রড থেকে ৪ বিয়োগ। ৮ থেকে ৪ বিয়োগে ছোট বন্ধু লাগবে। উত্তর ১৪।','১৮ − ৪ = ১৪',[0]),
+  S(9,'আরেকটা: ৯ + ৭। নিয়ম +৭ = +১০ −৩।','৯ + ৭',[0]),
+  S(19,'দশকের রডে ১ যোগ করলাম। এখন ১৯।','৯ + ১০ = ১৯',[1]),
+  S(16,'এককের রড থেকে ৩ বিয়োগ। উত্তর ১৬।','১৯ − ৩ = ১৬',[0]),
+  S(0,'যোগের নিয়ম: +৯ = +১০ −১, +৮ = +১০ −২, +৭ = +১০ −৩, +৬ = +১০ −৪, +৫ = +১০ −৫।','',[1,0]),
+  S(13,'এবার বিয়োগ। ১৩ − ৬। এককে ৩ আছে, ৬ বিয়োগ করা যায় না। নিয়ম −৬ = −১০ +৪।','১৩ − ৬',[1,0]),
+  S(3,'দশকের রড থেকে ১ বিয়োগ করলাম, −১০। এখন ৩।','১৩ − ১০ = ৩',[1]),
+  S(7,'এককে ৪ যোগ করলাম। এখানে ছোট বন্ধুও লাগতে পারে। উত্তর ৭।','৩ + ৪ = ৭',[0]),
+  S(0,'বিয়োগের নিয়ম: −৯ = −১০ +১, −৮ = −১০ +২, −৭ = −১০ +৩, −৬ = −১০ +৪।','',[1,0])
+ ], practice:[[8,6,'+'],[7,5,'+'],[9,7,'+'],[6,8,'+'],[13,6,'-'],[15,8,'-'],[12,9,'-'],[11,7,'-']]},
+
+ '5': {title:'ক্লাস ৫: তিন অঙ্কের যোগ বিয়োগ', hint:'সবসময় বাঁ দিক থেকে করো: আগে শতক, তারপর দশক, তারপর একক। দরকার মতো ছোট বন্ধু বা বড় বন্ধু ব্যবহার করো।', steps:[
+  S(256,'এখন তিন অঙ্কের সংখ্যা। ২৫৬ + ১৭৮। ২৫৬ বসালাম।','২৫৬ + ১৭৮',[2,1,0]),
+  S(356,'আগে শতক: ১০০ যোগ করলাম। এখন ৩৫৬।','২৫৬ + ১০০ = ৩৫৬',[2]),
+  S(456,'এবার দশক: +৭০। নিয়ম +৭০ = +১০০ −৩০। শতকে ১ যোগ করলাম, এখন ৪৫৬।','৩৫৬ + ১০০ = ৪৫৬',[2]),
+  S(426,'এবার দশক থেকে ৩ বিয়োগ। এখানে ছোট বন্ধু লাগে। এখন ৪২৬।','৪৫৬ − ৩০ = ৪২৬',[1]),
+  S(436,'এবার একক: +৮ = +১০ −২। দশকে ১ যোগ করলাম, এখন ৪৩৬।','৪২৬ + ১০ = ৪৩৬',[1]),
+  S(434,'এককের রড থেকে ২ বিয়োগ। উত্তর ৪৩৪।','৪৩৬ − ২ = ৪৩৪',[0]),
+  S(432,'এবার বিয়োগ। ৪৩২ − ২১৫। ৪৩২ বসালাম।','৪৩২ − ২১৫',[2,1,0]),
+  S(232,'শতক থেকে ২০০ বিয়োগ। এখন ২৩২।','৪৩২ − ২০০ = ২৩২',[2]),
+  S(222,'দশক থেকে ১০ বিয়োগ। এখন ২২২।','২৩২ − ১০ = ২২২',[1]),
+  S(212,'এককে ২ আছে, ৫ বিয়োগ করা যাবে না। নিয়ম −৫ = −১০ +৫। আগে দশক থেকে ১ বিয়োগ, এখন ২১২।','২২২ − ১০ = ২১২',[1]),
+  S(217,'এবার এককে ৫ যোগ করলাম। উত্তর ২১৭।','২১২ + ৫ = ২১৭',[0]),
+  S(0,'নিয়ম: সবসময় বাঁ দিক থেকে। আগে শতক, তারপর দশক, তারপর একক। ধীরে ধীরে করো।','',[2,1,0])
+ ], practice:[[256,178,'+'],[345,267,'+'],[432,215,'-'],[701,356,'-'],[478,265,'+'],[912,467,'-']]},
+
+ '6': {title:'ক্লাস ৬: গুণ', hint:'গুণ মানে বারবার যোগ। প্রথম সংখ্যাকে দ্বিতীয় সংখ্যার সমান বার যোগ করে উত্তর অ্যাবাকাসে সাজাও।', steps:[
+  S(0,'গুণ মানে বারবার যোগ। ৩ × ৪ মানে ৩ কে ৪ বার যোগ করা।','৩ × ৪',[0]),
+  S(3,'প্রথমবার ৩। এক বার।','৩ × ১ = ৩',[0]),
+  S(6,'আরও ৩ যোগ করলাম। দুই বার।','৩ × ২ = ৬',[0]),
+  S(9,'আরও ৩ যোগ। তিন বার।','৩ × ৩ = ৯',[0]),
+  S(12,'আরও ৩ যোগ। চার বার। উত্তর ১২।','৩ × ৪ = ১২',[1,0]),
+  S(0,'তাই নামতা শেখা খুব দরকার। নামতা জানলে যোগ না করেই সরাসরি উত্তর বসানো যায়।','',[0]),
+  S(7,'আরেকটা: ৭ × ৩। ৭ কে তিন বার যোগ করবো।','৭ × ৩',[0]),
+  S(14,'দুই বার, ১৪।','৭ × ২ = ১৪',[1,0]),
+  S(21,'তিন বার, ২১। উত্তর ২১।','৭ × ৩ = ২১',[1,0]),
+  S(4,'১০ দিয়ে গুণের কৌশল: ৪ × ১০। সংখ্যাটাকে এক রড বাঁ দিকে সরাও।','৪ × ১০',[0]),
+  S(40,'৪ এখন দশকের রডে, এককে শূন্য। উত্তর ৪০।','৪ × ১০ = ৪০',[1,0])
+ ], practice:[[3,4,'*'],[6,2,'*'],[7,3,'*'],[5,5,'*'],[4,6,'*'],[8,3,'*'],[9,2,'*']]},
+
+ '7': {title:'ক্লাস ৭: দুই অঙ্কের গুণ', hint:'সংখ্যাকে দশক আর একক ভাগ করো। প্রতিটাকে আলাদা গুণ করো, তারপর যোগ করো।', steps:[
+  S(0,'দুই অঙ্কের গুণ। ১২ × ৩ কে ভেঙে নিই: ১০ × ৩ আর ২ × ৩।','১২ × ৩',[1,0]),
+  S(30,'আগে ১০ × ৩ = ৩০ বসালাম।','১০ × ৩ = ৩০',[1]),
+  S(36,'এবার ২ × ৩ = ৬ যোগ করলাম। উত্তর ৩৬।','৩০ + ৬ = ৩৬',[0]),
+  S(0,'আরেকটা: ২৩ × ৪ ভেঙে নিই: ২০ × ৪ আর ৩ × ৪।','২৩ × ৪',[1,0]),
+  S(80,'২০ × ৪ = ৮০ বসালাম।','২০ × ৪ = ৮০',[1]),
+  S(92,'৩ × ৪ = ১২ যোগ করলাম। ৮০ + ১২ = ৯২।','৮০ + ১২ = ৯২',[1,0]),
+  S(0,'আরেকটা: ১৫ × ৬ ভেঙে নিই: ১০ × ৬ আর ৫ × ৬।','১৫ × ৬',[1,0]),
+  S(60,'১০ × ৬ = ৬০।','১০ × ৬ = ৬০',[1]),
+  S(90,'৫ × ৬ = ৩০ যোগ করলাম। উত্তর ৯০।','৬০ + ৩০ = ৯০',[1,0]),
+  S(0,'নিয়ম: সংখ্যাকে দশক আর একক ভাগ করো, প্রতিটাকে গুণ করো, তারপর যোগ করো।','',[1,0])
+ ], practice:[[12,3,'*'],[14,5,'*'],[23,4,'*'],[15,6,'*'],[11,8,'*'],[13,4,'*'],[21,7,'*']]},
+
+ '8': {title:'ক্লাস ৮: ভাগ', hint:'ভাগ মানে বারবার বিয়োগ। কতবার বিয়োগ করলে শূন্য হয়, সেটাই উত্তর। তারপর উত্তরটা অ্যাবাকাসে সাজাও।', steps:[
+  S(12,'ভাগ মানে বারবার বিয়োগ। ১২ ÷ ৩ মানে ১২ থেকে কতবার ৩ বিয়োগ করা যায়।','১২ ÷ ৩',[1,0]),
+  S(9,'১ বার ৩ বিয়োগ। এখন ৯।','১২ − ৩ = ৯   (১ বার)',[0]),
+  S(6,'২ বার। এখন ৬।','৯ − ৩ = ৬   (২ বার)',[0]),
+  S(3,'৩ বার। এখন ৩।','৬ − ৩ = ৩   (৩ বার)',[0]),
+  S(0,'৪ বার। এখন শূন্য। মোট ৪ বার বিয়োগ করা গেল।','৩ − ৩ = ০   (৪ বার)',[0]),
+  S(4,'তাই ১২ ÷ ৩ = ৪।','১২ ÷ ৩ = ৪',[0]),
+  S(24,'আরেকটা: ২৪ ÷ ৬। ২৪ বসালাম।','২৪ ÷ ৬',[1,0]),
+  S(18,'১ বার ৬ বিয়োগ। এখন ১৮।','২৪ − ৬ = ১৮',[1,0]),
+  S(12,'২ বার। এখন ১২।','১৮ − ৬ = ১২',[1,0]),
+  S(6,'৩ বার। এখন ৬।','১২ − ৬ = ৬',[0]),
+  S(0,'৪ বার। শূন্য। তাই ২৪ ÷ ৬ = ৪।','৬ − ৬ = ০',[0]),
+  S(84,'বড় সংখ্যা: ৮৪ ÷ ৪। আগে দশক ভাগ করি।','৮৪ ÷ ৪',[1,0]),
+  S(20,'৮০ ÷ ৪ = ২০।','৮০ ÷ ৪ = ২০',[1]),
+  S(21,'৪ ÷ ৪ = ১ যোগ করলাম। ২০ + ১ = ২১। উত্তর ২১।','২০ + ১ = ২১',[1,0]),
+  S(0,'মনে রাখো: ভাগ আর গুণ উল্টো। ৪ × ৩ = ১২ তাই ১২ ÷ ৩ = ৪।','',[0])
+ ], practice:[[12,3,'/'],[24,6,'/'],[35,7,'/'],[48,8,'/'],[72,9,'/'],[84,4,'/'],[96,8,'/']]},
+
+ '9': {title:'ক্লাস ৯: দ্রুত মিশ্র অনুশীলন', hint:'আগে ধীরে ঠিক করো, তারপর গতি বাড়াও। ছোট বন্ধু আর বড় বন্ধুর নিয়ম মনে রাখো।', steps:[
+  S(7,'শেষ ক্লাসে মিশ্র হিসাব। ৭ + ৫ − ৩ + ৮ − ৬। ৭ বসালাম।','৭ + ৫ − ৩ + ৮ − ৬',[0]),
+  S(12,'+৫: ৭ এ ৫ যোগে বড় বন্ধু। +৫ = +১০ −৫। এখন ১২।','৭ + ৫ = ১২',[1,0]),
+  S(9,'−৩: ১২ থেকে ৩ বিয়োগ। এখন ৯।','১২ − ৩ = ৯',[1,0]),
+  S(17,'+৮: ৯ এ ৮ যোগে বড় বন্ধু। +৮ = +১০ −২। এখন ১৭।','৯ + ৮ = ১৭',[1,0]),
+  S(11,'−৬: ১৭ থেকে ৬ বিয়োগ। উত্তর ১১।','১৭ − ৬ = ১১',[1,0]),
+  S(0,'মনে মনে অ্যাবাকাস: চোখ বন্ধ করে বিডগুলো কল্পনা করো, আঙুল নাড়াও, উত্তর বলো।','',[]),
+  S(0,'গতি বাড়াতে রোজ অল্প অল্প অনুশীলন করো। আগে ঠিক করো, পরে দ্রুত করো।','',[])
+ ], practice:[[48,37,'+'],[91,46,'-'],[12,7,'*'],[96,8,'/'],[385,276,'+'],[702,358,'-']]},
+
+ 'T': {title:'ট্রেনিং: অন্যকে শেখানোর নিয়ম', hint:'অ্যাবাকাসে উত্তর সাজিয়ে দেখো।', steps:[
+  S(0,'এটা শিক্ষকদের ট্রেনিং। আগে নিজে অ্যাবাকাস শিখে নাও, তারপর অন্যকে শেখাও।','',[]),
+  S(0,'আঙুলের ব্যবহার: বুড়ো আঙুল দিয়ে মাটির বিড ওপরে তোলা, আর তর্জনী দিয়ে মাটির বিড নামানো এবং আকাশের বিড নাড়ানো।','',[0]),
+  S(7,'ধাপ ১: আগে সংখ্যা চেনাও। ৭ = ৫ + ২।','৭',[0]),
+  S(0,'ধাপ ২: যোগ বিয়োগ তিন ধাপে শেখাও: সরাসরি, ছোট বন্ধু, বড় বন্ধু। এক ধাপ শেষ না হলে পরের ধাপে যেও না।','',[]),
+  S(0,'ধাপ ৩: গুণ আর ভাগ শেখাও নামতা পারার পর।','',[]),
+  S(0,'শেখানোর কৌশল: আগে নিজে করে দেখাও, তারপর বাচ্চাকে করতে দাও। ভুল হলে থামিয়ে না দিয়ে আবার দেখাও।','',[]),
+  S(0,'একজন বাচ্চাকে দিনে পনেরো মিনিটের বেশি বসিও না। রোজ অল্প করে করালে ভালো শেখে।','',[]),
+  S(0,'ভুল করলে বকো না। জিজ্ঞেস করো, কোন বিড সরাতে ভুল হলো?','',[])
+ ], practice:[[25,38,'+'],[64,27,'-'],[13,4,'*'],[56,7,'/']]}
+};
+
+let cur = null, stepI = 0, qI = 0, score = 0, locked = false, qStart = 0;
+let autoOn = false, autoTimer = null;
+
+function stopAuto(){ autoOn = false; if(autoTimer){ clearInterval(autoTimer); autoTimer = null; } }
+
+window.showClass = (c) => {
+ stopAuto();
+ cur = c; stepI = 0; qI = 0; score = 0; locked = false;
+ renderTabs();
+ showStep();
+};
+function renderTabs(){
+ let h = '<div class="tabs">';
+ for(const k of ['1','2','3','4','5','6','7','8','9','T']){
+  h += '<button class="'+(k===cur?'on':'')+'" onclick="showClass(\''+k+'\')">'+(k==='T'?'ট্রেনিং':'ক্লাস '+bn(k))+'</button>';
+ }
+ document.getElementById('classes').innerHTML = h + '</div>';
+}
+function showStep(){
+ const L = LESSONS[cur];
+ const s = L.steps[stepI];
+ hlSet = s.hl;
+ document.getElementById('lesson').innerHTML =
+  '<h2>'+L.title+'</h2>'+
+  '<div style="color:#666">ধাপ '+bn(stepI+1)+' / '+bn(L.steps.length)+'</div>'+
+  '<div id="eq" style="font-size:26px;color:#1565c0;min-height:38px;margin:6px">'+s.eq+'</div>'+
+  '<div id="ab"></div>'+
+  '<div><button class="small" onclick="prevStep()">◀ আগে</button> <button class="small" onclick="nextStep()">পরে ▶</button></div>'+
+  '<div><button style="width:240px;background:#9c27b0" onclick="toggleAuto()">'+(autoOn?'⏸ থামাও':'▶ নিজে নিজে চলুক')+'</button></div>'+
+  '<div><button style="width:240px;background:#4caf50" onclick="startPractice()">নিজে করি</button></div>';
+ redrawTarget = 'ab';
+ setNumber(s.n);
+ say(s.t);
+}
+window.toggleAuto = () => {
+ if(autoOn){ stopAuto(); showStep(); return; }
+ autoOn = true;
+ autoTimer = setInterval(() => {
+  if(stepI < LESSONS[cur].steps.length-1){ stepI++; showStep(); }
+  else { stopAuto(); showStep(); }
+ }, 7000);
+ showStep();
+};
+window.nextStep = () => {
+ stopAuto();
+ if(stepI < LESSONS[cur].steps.length-1){ stepI++; showStep(); }
+ else say('পাঠ শেষ। এবার নিজে করে দেখো।');
+};
+window.prevStep = () => { stopAuto(); if(stepI > 0){ stepI--; showStep(); } };
+
+function answerOf(q){ const a=q[0], b=q[1], o=q[2]; return o==='+'?a+b:o==='-'?a-b:o==='*'?a*b:a/b; }
+const SYM = {'+':'+','-':'−','*':'×','/':'÷'};
+const WORD = {'+':'যোগ','-':'বিয়োগ','*':'গুণ','/':'ভাগ'};
+
+window.startPractice = () => {
+ stopAuto();
+ hlSet = [];
+ locked = false;
+ const L = LESSONS[cur];
+ if(qI >= L.practice.length){
+  document.getElementById('lesson').innerHTML = '<h2>শেষ! তুমি '+bn(score)+' টা ঠিক করেছো, মোট '+bn(L.practice.length)+' টা</h2><div style="font-size:40px">'+'⭐'.repeat(score)+'</div><button style="width:200px" onclick="showClass(cur)">আবার করি</button><div id="tip"></div>';
+  say('শেষ। তুমি '+bn(score)+' টা ঠিক করেছো।');
+  try{ fb.updateDoc(fb.doc(fb.db,'users',fb.auth.currentUser.uid),{score:score,lastClass:cur,lastSeen:fb.serverTimestamp()}); }catch(e){}
+  return;
+ }
+ const q = L.practice[qI];
+ document.getElementById('lesson').innerHTML =
+  '<h2>'+bn(q[0])+' '+SYM[q[2]]+' '+bn(q[1])+' = ?</h2>'+
+  '<div style="color:#666">প্রশ্ন '+bn(qI+1)+' / '+bn(L.practice.length)+'</div>'+
+  '<div id="ab"></div>'+
+  '<div><button class="small" style="background:#2196f3" onclick="showHint()">সাহায্য</button> <button class="small" style="background:#4caf50" onclick="checkAns()">ঠিক কি না</button></div>';
+ redrawTarget = 'ab';
+ if(q[2]==='*'){ resetAbacus(); say(bn(q[0])+' '+WORD[q[2]]+' '+bn(q[1])+'। অ্যাবাকাসে উত্তর সাজাও।'); }
+ else if(q[2]==='/'){ setNumber(q[0]); say(bn(q[0])+' কে '+bn(q[1])+' দিয়ে ভাগ। বারবার বিয়োগ করো, তারপর উত্তর সাজাও।'); }
+ else { setNumber(q[0]); say(bn(q[0])+' বসানো আছে। '+bn(q[1])+' '+WORD[q[2]]+' করো।'); }
+ qStart = Date.now();
+};
+window.showHint = () => { say(LESSONS[cur].hint); };
+window.checkAns = () => {
+ if(locked) return;
+ locked = true;
+ const q = LESSONS[cur].practice[qI];
+ const secs = Math.round((Date.now()-qStart)/1000);
+ if(value() === answerOf(q)){
+  score++;
+  let m = 'ঠিক হয়েছে! সাবাশ!';
+  if(cur==='9') m += ' সময় লেগেছে '+bn(secs)+' সেকেন্ড।';
+  say(m);
+ } else { say('ভুল হয়েছে। সঠিক উত্তর '+bn(answerOf(q))); }
+ qI++;
+ setTimeout(startPractice, 2800);
+};
+
+// অ্যাডমিন প্যানেল
+window.showAdmin = async () => {
+ const box = document.getElementById('admin');
+ box.classList.remove('hidden');
+ box.innerHTML = '<h2>অ্যাডমিন প্যানেল</h2><p>লোড হচ্ছে...</p>';
+ const snap = await fb.getDocs(fb.collection(fb.db,'users'));
+ let total = 0, byClass = {}, rows = '';
+ snap.forEach(d => {
+  const u = d.data();
+  total++;
+  byClass[u.cls] = (byClass[u.cls]||0) + 1;
+  const seen = u.lastSeen && u.lastSeen.toDate ? u.lastSeen.toDate().toLocaleString('bn-BD') : '-';
+  rows += '<tr><td>'+esc(u.name)+'</td><td>'+esc(u.email)+'</td><td>'+(u.cls==='T'?'ট্রেনিং':'ক্লাস '+esc(u.cls))+'</td><td>'+(u.visits||0)+'</td><td>'+(u.score||0)+'</td><td>'+seen+'</td><td><button style="padding:6px;font-size:14px;background:#e53935;width:auto" onclick="delUser(\''+d.id+'\')">মুছো</button></td></tr>';
+ });
+ let sum = '<div style="font-size:22px;margin:10px">মোট ব্যবহারকারী: <b>'+total+'</b></div><div>';
+ for(const k in byClass){ sum += '<span style="display:inline-block;background:#fff;margin:4px;padding:8px 14px;border-radius:12px">'+(k==='T'?'ট্রেনিং':'ক্লাস '+esc(k))+': '+byClass[k]+'</span>'; }
+ sum += '</div>';
+ box.innerHTML = '<div id="top"><b>অ্যাডমিন প্যানেল</b><button onclick="logout()">বের হও</button></div>'+sum+
+  '<div style="overflow-x:auto"><table border="1" style="margin:10px auto;border-collapse:collapse;background:#fff"><tr><th>নাম</th><th>ইমেইল</th><th>ক্লাস</th><th>কতবার ঢুকেছে</th><th>তারা</th><th>শেষ এসেছে</th><th></th></tr>'+rows+'</table></div>';
+};
+window.delUser = async (id) => {
+ if(!confirm('এই ব্যবহারকারীকে মুছে দেবে?')) return;
+ await fb.deleteDoc(fb.doc(fb.db,'users',id));
+ showAdmin();
+};
+</script>
+</body>
+</html>
